@@ -1,9 +1,13 @@
 const express = require("express");
 
 const app = express();
+app.use(express.json())
 
-app.use("/test", (req, res)=> res.send("test route"))
-app.use("/home", (req, res)=> res.send("home route"))
-app.use("/app", (req, res)=> res.send("app route"))
+app.use("/user", (req, res)=>{
+    console.log(`req.params: ${req.params.userid}`)
+    console.log(`req.query: ${JSON.stringify(req.query)}`)
+    console.log(`req.body: ${JSON.stringify(req.body)}`)
+    res.send("User route with params")
+} )
 
 app.listen(7777, ()=> console.log("Server live in port 7777"))
