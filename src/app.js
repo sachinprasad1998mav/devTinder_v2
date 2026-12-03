@@ -5,26 +5,6 @@ const { UserModel } = require("./models/user.js");
 const app = express();
 app.use(express.json());
 
-app.post("/api/signup", async (req, res) => {
-  try {
-    const { fName, lName, emailId, password, gender, age } = req.body;
-    const newUser = new UserModel({
-      fName,
-      lName,
-      emailId,
-      password,
-      gender,
-      age,
-    });
-    await newUser.save();
-    res.status(201).json({ message: "User created successfully" });
-  } catch (err) {
-    res
-      .status(400)
-      .json({ message: "Error creating user", error: err.message });
-  }
-});
-
 app.get("/api/users/:emailId", async (req, res) => {
   try {
     const { emailId } = req.params;
@@ -51,13 +31,51 @@ app.get("/api/users/", async (req, res) => {
   }
 });
 
-app.patch("/api/users/:emailId", async (req, res) => {
+app.post("/api/signup", async (req, res) => {
   try {
-    const { emailId } = req.params;
-    const updatedUser = await UserModel.findOneAndUpdate(
-      { emailId: emailId },
+    const { fName, lName, emailId, password, gender, age } = req.body;
+    const newUser = new UserModel({
+      fName,
+      lName,
+      emailId,
+      password,
+      gender,
+      age,
+    });
+    await newUser.save();
+    res.status(201).json({ message: "User created successfully" });
+  } catch (err) {
+    res
+      .status(400)
+      .json({ message: "Error creating user", error: err.message });
+  }
+});
+
+app.patch("/api/users/:userId", async (req, res) => {
+  try {
+    const { userId } = req.params;
+    const allowedUpdates = [
+      "fName",
+      "lName",
+      "password",
+      "gender",
+      "age",
+      "photoUrl",
+      "about",
+      "skills",
+    ];
+    const updates = Object.keys(req.body);
+    const isValidOperation = updates.every((update) =>
+      allowedUpdates.includes(update),
+    );
+
+    if (!isValidOperation) {
+      return res.status(400).json({ message: "Invalid updates" });
+    }
+    const updatedUser = await UserModel.findByIdAndUpdate(
+      userId,
       req.body,
-      { new: true },
+      { new: true, runValidators: true },
     );
     if (!updatedUser) {
       return res.status(404).json({ message: "User not found" });
