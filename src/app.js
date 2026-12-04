@@ -1,6 +1,7 @@
 const express = require("express");
 const { connectDB } = require("./config/database.js");
 const { UserModel } = require("./models/user.js");
+const { validateSignUpData } = require("./utils/validation.js");
 
 const app = express();
 app.use(express.json());
@@ -33,6 +34,13 @@ app.get("/api/users/", async (req, res) => {
 
 app.post("/api/signup", async (req, res) => {
   try {
+    // validate the request body
+    validateSignUpData(req);
+
+    // encrypt the password
+
+    //store to database
+
     const { fName, lName, emailId, password, gender, age } = req.body;
     const newUser = new UserModel({
       fName,
@@ -72,11 +80,10 @@ app.patch("/api/users/:userId", async (req, res) => {
     if (!isValidOperation) {
       return res.status(400).json({ message: "Invalid updates" });
     }
-    const updatedUser = await UserModel.findByIdAndUpdate(
-      userId,
-      req.body,
-      { new: true, runValidators: true },
-    );
+    const updatedUser = await UserModel.findByIdAndUpdate(userId, req.body, {
+      new: true,
+      runValidators: true,
+    });
     if (!updatedUser) {
       return res.status(404).json({ message: "User not found" });
     }
