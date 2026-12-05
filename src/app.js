@@ -1,4 +1,5 @@
 const express = require("express");
+const bcrypt = require("bcrypt")
 const { connectDB } = require("./config/database.js");
 const { UserModel } = require("./models/user.js");
 const { validateSignUpData } = require("./utils/validation.js");
@@ -38,15 +39,15 @@ app.post("/api/signup", async (req, res) => {
     validateSignUpData(req);
 
     // encrypt the password
+    const { fName, lName, emailId, password, gender, age } = req.body;
+    const hashedPassword = bcrypt.hash(password, 10);
 
     //store to database
-
-    const { fName, lName, emailId, password, gender, age } = req.body;
     const newUser = new UserModel({
       fName,
       lName,
       emailId,
-      password,
+      hashedPassword,
       gender,
       age,
     });
@@ -58,6 +59,25 @@ app.post("/api/signup", async (req, res) => {
       .json({ message: "Error creating user", error: err.message });
   }
 });
+
+app.post("/api/login", async (req, res)=>{
+    try{
+        const {emailId, password} = req.body;
+        const user = await User.find({emailId: emailId});
+        if(!user){
+            throw new Error("Invalid credentials")
+        }
+        const isPasswordValid = bcrypt.compare(password, user.password);
+        if(isPasswordValid){
+            res.send("Login successful!");
+        } else{
+            throw new Error("Invalid credentials")
+        }
+
+    } catch(err){
+        res.status(400).send(`Error: ${err}`);
+    }
+})
 
 app.patch("/api/users/:userId", async (req, res) => {
   try {
