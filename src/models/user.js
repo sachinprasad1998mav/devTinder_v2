@@ -1,5 +1,8 @@
 const mongoose = require("mongoose");
 const validator = require("validator");
+const bcrypt = require("bcrypt");
+const jwt = require("jsonwebtoken");
+const { JWT_SECRET, JWT_EXPIRES_IN } = require("../config/jwt.js");
 const { Schema } = mongoose;
 
 const userSchema = new Schema(
@@ -104,6 +107,22 @@ const userSchema = new Schema(
     },
   },
 );
+
+/**
+ * Generates a signed JWT for this user instance.
+ */
+userSchema.methods.getJWTToken = function () {
+  return jwt.sign({ _id: this._id }, JWT_SECRET, {
+    expiresIn: JWT_EXPIRES_IN,
+  });
+};
+
+/**
+ * Compares a plaintext password against the user's stored bcrypt hash.
+ */
+userSchema.methods.validatePassword = async function (passwordInputByUser) {
+  return bcrypt.compare(passwordInputByUser, this.password);
+};
 
 const UserModel = mongoose.model("User", userSchema);
 
