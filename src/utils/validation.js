@@ -30,4 +30,25 @@ const validateSignUpData = (req) => {
   }
 };
 
-module.exports = { validateSignUpData };
+const ALLOWED_PROFILE_UPDATES = [
+  "fName",
+  "lName",
+  "gender",
+  "age",
+  "photoUrl",
+  "about",
+  "skills",
+];
+
+const validateEditProfileData = (req) => {
+  const updates = Object.keys(req.body);
+  if (updates.length === 0) {
+    return false;
+  }
+  return updates.every((field) => ALLOWED_PROFILE_UPDATES.includes(field));
+};
+
+module.exports = {
+  validateSignUpData,
+  validateEditProfileData,
+};

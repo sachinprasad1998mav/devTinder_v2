@@ -1,86 +1,72 @@
 const express = require("express");
-const profileRouter = express.Router();
+const bcrypt = require("bcrypt");
+const validator = require("validator");
 const { userAuth } = require("../middlewares/auth.js");
-const { UserModel } = require("../models/user.js");
+const { validateEditProfileData } = require("../utils/validation.js");
+
+const profileRouter = express.Router();
 
 profileRouter.get("/", userAuth, (req, res) => {
-  res.status(200).json(req.user);
+  res.status(200).json({ data: req.user });
 });
 
 profileRouter.get("/view", userAuth, (req, res) => {
-  res.status(200).json(req.user);
+  res.status(200).json({ data: req.user });
 });
 
-profileRouter.get("/api/users/:emailId", userAuth, async (req, res) => {
+profileRouter.patch("/edit", userAuth, async (req, res) => {
   try {
-    const { emailId } = req.params;
-    const user = await UserModel.findOne({ emailId: emailId });
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
+    if (!validateEditProfileData(req)) {
+      return res.status(400).json({ message: "Invalid edit request" });
     }
-    res.status(200).json(user);
+
+    const loggedInUser = req.user;
+    Object.keys(req.body).forEach((key) => {
+      loggedInUser[key] = req.body[key];
+    });
+
+    await loggedInUser.save();
+    res.status(200).json({
+      message: `${loggedInUser.fName}, your profile was updated successfully`,
+      data: loggedInUser,
+    });
   } catch (err) {
     res
       .status(400)
-      .json({ message: "Error searching user", error: err.message });
+      .json({ message: "Error updating profile", error: err.message });
   }
 });
 
-profileRouter.patch("/api/users/:userId", userAuth, async (req, res) => {
+profileRouter.patch("/password", userAuth, async (req, res) => {
   try {
-    const { userId } = req.params;
-    const allowedUpdates = [
-      "fName",
-      "lName",
-      "emailId",
-      "password",
-      "gender",
-      "age",
-    ];
-    const updates = Object.keys(req.body);
-    const isValidUpdate = updates.every((update) =>
-      allowedUpdates.includes(update)
-    );
-
-    if (!isValidUpdate) {
-      return res.status(400).json({ message: "Invalid field update provided" });
+    const { currentPassword, newPassword } = req.body;
+    if (!currentPassword || !newPassword) {
+      return res
+        .status(400)
+        .json({ message: "Current and new passwords are required" });
     }
 
-    // here we are creating user model instance and updating the user
-    const user = await UserModel.findByIdAndUpdate(userId, req.body, {
-      new: true,
-      runValidators: true,
-    });
-
-    if (!user) {
-      return res.status(404).json({ message: "User not found" });
+    const isCurrentValid = await req.user.validatePassword(currentPassword);
+    if (!isCurrentValid) {
+      return res.status(401).json({ message: "Current password is incorrect" });
     }
-    res.status(200).json(user);
+
+    if (!validator.isStrongPassword(newPassword)) {
+      return res.status(400).json({
+        message:
+          "New password must be at least 8 characters and include uppercase, lowercase, number, and special character",
+      });
+    }
+
+    req.user.password = await bcrypt.hash(newPassword, 10);
+    await req.user.save();
+
+    res.status(200).json({ message: "Password updated successfully" });
   } catch (err) {
-    res.status(500).json({ message: "Error updating user", error: err.message });
-  }
-});
-
-profileRouter.delete("/api/users/:emailId", userAuth, async (req, res) => {
-  try {
-    const { emailId } = req.params;
-    const deletedUser = await UserModel.findOneAndDelete({ emailId: emailId });
-    if (!deletedUser) {
-      return res.status(404).json({ message: "User not found" });
-    }
-    res.status(200).json({ message: "User deleted successfully" });
-  } catch (err) {
-    res.status(500).json({ message: "Error deleting user", error: err.message });
-  }
-});
-
-profileRouter.patch("/profile/edit", userAuth, async(req,res)=>{
-  try{
-
-
-  }catch(err){
     res
+      .status(400)
+      .json({ message: "Error updating password", error: err.message });
   }
-})
+});
 
-module.exports = profileRouter
+module.exports = profileRouter;

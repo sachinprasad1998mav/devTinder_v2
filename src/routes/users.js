@@ -1,57 +1,86 @@
 const express = require("express");
 const { userAuth } = require("../middlewares/auth.js");
+const ConnectionRequestModel = require("../models/connectionRequest.js");
 const { UserModel } = require("../models/user.js");
 
 const userRouter = express.Router();
 
-userRouter.patch("/api/users/:userId", userAuth, async (req, res) => {
-  try {
-    const { userId } = req.params;
-    const allowedUpdates = [
-      "fName",
-      "lName",
-      "password",
-      "gender",
-      "age",
-      "photoUrl",
-      "about",
-      "skills",
-    ];
-    const updates = Object.keys(req.body);
-    const isValidOperation = updates.every((update) =>
-      allowedUpdates.includes(update),
-    );
+const USER_SAFE_DATA = "fName lName photoUrl age gender about skills";
 
-    if (!isValidOperation) {
-      return res.status(400).json({ message: "Invalid updates" });
-    }
-    const updatedUser = await UserModel.findByIdAndUpdate(userId, req.body, {
-      new: true,
-      runValidators: true,
+userRouter.get("/requests/received", userAuth, async (req, res) => {
+  try {
+    const loggedInUser = req.user;
+    const connectionRequests = await ConnectionRequestModel.find({
+      toUserId: loggedInUser._id,
+      status: "interested",
+    }).populate("fromUserId", USER_SAFE_DATA);
+
+    res.status(200).json({
+      message: "Received requests fetched successfully",
+      data: connectionRequests,
     });
-    if (!updatedUser) {
-      return res.status(404).json({ message: "User not found" });
-    }
-    res.status(200).json(updatedUser);
   } catch (err) {
     res
       .status(400)
-      .json({ message: "Error updating user", error: err.message });
+      .json({ message: "Error fetching requests", error: err.message });
   }
 });
 
-userRouter.delete("/api/users/:emailId", userAuth, async (req, res) => {
+userRouter.get("/connections", userAuth, async (req, res) => {
   try {
-    const { emailId } = req.params;
-    const deletedUser = await UserModel.findOneAndDelete({ emailId: emailId });
-    if (!deletedUser) {
-      return res.status(404).json({ message: "User not found" });
-    }
-    res.status(200).json({ message: "User deleted successfully" });
+    const loggedInUser = req.user;
+    const connectionRequests = await ConnectionRequestModel.find({
+      $or: [
+        { toUserId: loggedInUser._id, status: "accepted" },
+        { fromUserId: loggedInUser._id, status: "accepted" },
+      ],
+    })
+      .populate("fromUserId", USER_SAFE_DATA)
+      .populate("toUserId", USER_SAFE_DATA);
+
+    const data = connectionRequests.map((row) =>
+      row.fromUserId._id.equals(loggedInUser._id)
+        ? row.toUserId
+        : row.fromUserId,
+    );
+
+    res.status(200).json({ data });
   } catch (err) {
     res
       .status(400)
-      .json({ message: "Error deleting user", error: err.message });
+      .json({ message: "Error fetching connections", error: err.message });
+  }
+});
+
+userRouter.get("/feed", userAuth, async (req, res) => {
+  try {
+    const loggedInUser = req.user;
+    const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
+    const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 10, 1), 50);
+    const skip = (page - 1) * limit;
+
+    const connectionRequests = await ConnectionRequestModel.find({
+      $or: [{ fromUserId: loggedInUser._id }, { toUserId: loggedInUser._id }],
+    }).select("fromUserId toUserId");
+
+    const hideUsersFromFeed = new Set([loggedInUser._id.toString()]);
+    connectionRequests.forEach((request) => {
+      hideUsersFromFeed.add(request.fromUserId.toString());
+      hideUsersFromFeed.add(request.toUserId.toString());
+    });
+
+    const users = await UserModel.find({
+      _id: { $nin: Array.from(hideUsersFromFeed) },
+    })
+      .select(USER_SAFE_DATA)
+      .skip(skip)
+      .limit(limit);
+
+    res.status(200).json({ data: users });
+  } catch (err) {
+    res
+      .status(400)
+      .json({ message: "Error fetching feed", error: err.message });
   }
 });
 
